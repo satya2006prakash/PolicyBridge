@@ -57,7 +57,7 @@ class Settings(BaseSettings):
     rate_limit_analysis: str = "5/minute"
 
     # Seed admin
-    seed_admin_email: str = "admin@policybridge.org"
+    seed_admin_email: str = "satya2006prakash@gmail.com"
     seed_admin_password: str = "ChangeMe123!"
     seed_admin_name: str = "System Administrator"
 
