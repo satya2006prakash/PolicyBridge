@@ -2,9 +2,10 @@
 PolicyBridge AI — Application Configuration
 Loads settings from environment variables / .env file.
 """
+import os
 from typing import Annotated, List
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 
 
 class Settings(BaseSettings):
@@ -67,6 +68,18 @@ class Settings(BaseSettings):
     @property
     def is_sqlite(self) -> bool:
         return self.database_url.startswith("sqlite")
+
+    @model_validator(mode="after")
+    def apply_vercel_tmp_paths(self):
+        """Vercel serverless filesystem is read-only outside /tmp."""
+        if os.environ.get("VERCEL") == "1":
+            if self.database_url == "sqlite:///./policybridge.db":
+                self.database_url = "sqlite:////tmp/policybridge.db"
+            if self.storage_path == "./storage/uploads":
+                self.storage_path = "/tmp/storage/uploads"
+            if self.chroma_db_path == "./chroma_db":
+                self.chroma_db_path = "/tmp/chroma_db"
+        return self
 
 
 settings = Settings()
