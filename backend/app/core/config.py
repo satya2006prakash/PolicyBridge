@@ -70,8 +70,34 @@ class Settings(BaseSettings):
         return self.database_url.startswith("sqlite")
 
     @model_validator(mode="after")
-    def apply_vercel_tmp_paths(self):
-        """Vercel serverless filesystem is read-only outside /tmp."""
+    def apply_cloud_database_and_vercel_paths(self):
+        """
+        1. Pick up Vercel/Supabase injected Postgres env vars (POSTGRES_URL / SUPABASE_DB_URL)
+           if DATABASE_URL is still the local SQLite default.
+        2. Normalize postgres:// -> postgresql:// and strip unsupported Vercel query params.
+        3. On Vercel without Postgres, fall back to /tmp so SQLite/storage/ChromaDB are writable.
+        """
+        if self.database_url == "sqlite:///./policybridge.db":
+            for env_key in ("SUPABASE_DB_URL", "POSTGRES_URL", "POSTGRES_URL_NON_POOLING"):
+                candidate = os.environ.get(env_key, "").strip()
+                if candidate:
+                    self.database_url = candidate
+                    break
+
+        if self.database_url.startswith("postgres://"):
+            self.database_url = "postgresql://" + self.database_url[len("postgres://"):]
+
+        # Vercel's Supabase integration may append ?supa=base-pooler.x which psycopg2 rejects
+        if "supa=" in self.database_url:
+            from urllib.parse import urlparse, parse_qsl, urlencode, urlunparse
+            parsed = urlparse(self.database_url)
+            filtered_qs = [(k, v) for k, v in parse_qsl(parsed.query) if k != "supa"]
+            self.database_url = urlunparse(parsed._replace(query=urlencode(filtered_qs)))
+
+        if ("supabase.co" in self.database_url or "supabase.com" in self.database_url) and "sslmode=" not in self.database_url:
+            sep = "&" if "?" in self.database_url else "?"
+            self.database_url = f"{self.database_url}{sep}sslmode=require"
+
         if os.environ.get("VERCEL") == "1":
             if self.database_url == "sqlite:///./policybridge.db":
                 self.database_url = "sqlite:////tmp/policybridge.db"

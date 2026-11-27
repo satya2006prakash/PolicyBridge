@@ -1,8 +1,10 @@
 """
 PolicyBridge AI — Database session management
 """
+import os
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker, Session
+from sqlalchemy.pool import NullPool
 from typing import Generator
 
 from app.core.config import settings
@@ -10,13 +12,21 @@ from app.models.models import Base
 
 # Create engine
 connect_args = {}
+engine_kwargs = {"echo": settings.debug}
+
 if settings.is_sqlite:
     connect_args["check_same_thread"] = False
+else:
+    engine_kwargs["pool_pre_ping"] = True
+    engine_kwargs["pool_recycle"] = 300
+    # Use NullPool on Vercel serverless so Supabase connection pooler handles pooling
+    if os.environ.get("VERCEL") == "1":
+        engine_kwargs["poolclass"] = NullPool
 
 engine = create_engine(
     settings.database_url,
     connect_args=connect_args,
-    echo=settings.debug,
+    **engine_kwargs,
 )
 
 # Enable WAL mode for SQLite (better concurrent read performance)
