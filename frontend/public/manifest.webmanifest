@@ -1,0 +1,25 @@
+{
+  "name": "PolicyBridge AI — Evidence-Based Policy Intelligence",
+  "short_name": "PolicyBridge AI",
+  "description": "Evidence-based policy intelligence for more accessible public services. Smarter Policies. Stronger India.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f8fafc",
+  "theme_color": "#1a2744",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
