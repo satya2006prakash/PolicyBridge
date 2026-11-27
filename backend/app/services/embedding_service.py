@@ -1,9 +1,12 @@
 """
-PolicyBridge AI — Embedding and ChromaDB service
+PolicyBridge AI — Embedding and Vector Store service
 Keeps embedding generation behind `EmbeddingProvider` and stores/retrieves chunks
-in ChromaDB with persistent storage. Retrieval is ALWAYS filtered by document_id.
+in ChromaDB (when installed locally) or a lightweight JSON cosine-similarity store
+(for serverless deployments such as Vercel). Retrieval is ALWAYS filtered by document_id.
 """
+import json
 import logging
+import math
 import uuid
 from abc import ABC, abstractmethod
 from pathlib import Path
@@ -85,6 +88,23 @@ def get_embedding_provider() -> EmbeddingProvider:
     return _default_embedding_provider
 
 
+def _cosine_similarity(a: List[float], b: List[float]) -> float:
+    if not a or not b or len(a) != len(b):
+        return 0.0
+    dot = sum(x * y for x, y in zip(a, b))
+    norm_a = math.sqrt(sum(x * x for x in a))
+    norm_b = math.sqrt(sum(y * y for y in b))
+    if norm_a == 0.0 or norm_b == 0.0:
+        return 0.0
+    return dot / (norm_a * norm_b)
+
+
+def _fallback_store_file(document_id: str) -> Path:
+    base = Path(settings.chroma_db_path) / "fallback_vectors"
+    base.mkdir(parents=True, exist_ok=True)
+    return base / f"{document_id}.json"
+
+
 def _get_chroma_client():
     if not CHROMA_AVAILABLE:
         raise RuntimeError("ChromaDB is not installed.")
@@ -106,18 +126,13 @@ def index_chunks(
     embedding_provider: Optional[EmbeddingProvider] = None,
 ) -> List[str]:
     """
-    Re-index document chunks in ChromaDB cleanly (deleting any prior chunks for document_id).
-    Returns list of ChromaDB vector IDs.
+    Re-index document chunks cleanly (deleting any prior chunks for document_id).
+    Returns list of vector IDs.
     """
     if not chunks:
         return []
 
     provider = embedding_provider or get_embedding_provider()
-    collection = _get_collection()
-
-    # Ensure re-indexing a document replaces old chunks cleanly
-    delete_document_chunks(document_id)
-
     texts = [c["chunk_text"] for c in chunks]
     embeddings = provider.embed_documents(texts)
 
@@ -133,6 +148,17 @@ def index_chunks(
             "section_heading": chunk.get("section_heading") or "",
         })
 
+    if not CHROMA_AVAILABLE:
+        records = [
+            {"id": vid, "text": txt, "embedding": emb, "metadata": meta}
+            for vid, txt, emb, meta in zip(ids, texts, embeddings, metadatas)
+        ]
+        _fallback_store_file(document_id).write_text(json.dumps(records), encoding="utf-8")
+        logger.info(f"Indexed {len(chunks)} chunks (lightweight store) for document {document_id}")
+        return ids
+
+    collection = _get_collection()
+    delete_document_chunks(document_id)
     collection.add(
         ids=ids,
         embeddings=embeddings,
@@ -153,6 +179,34 @@ def retrieve_evidence(
     Retrieve the most relevant chunks for a query, STRICTLY filtered to the specified document_id.
     Never mixes evidence from different documents.
     """
+    if not CHROMA_AVAILABLE:
+        store_path = _fallback_store_file(document_id)
+        if not store_path.exists():
+            return []
+        records = json.loads(store_path.read_text(encoding="utf-8"))
+        if not records:
+            return []
+        provider = embedding_provider or get_embedding_provider()
+        query_embedding = provider.embed_query(query)
+        scored = []
+        for rec in records:
+            meta = rec.get("metadata") or {}
+            if meta.get("document_id") != document_id:
+                continue
+            sim = _cosine_similarity(query_embedding, rec.get("embedding") or [])
+            scored.append((sim, rec))
+        scored.sort(key=lambda x: x[0], reverse=True)
+        return [
+            {
+                "text": rec["text"],
+                "page_number": (rec.get("metadata") or {}).get("page_number"),
+                "section_heading": (rec.get("metadata") or {}).get("section_heading") or None,
+                "relevance_score": max(0.0, float(sim)),
+                "document_id": document_id,
+            }
+            for sim, rec in scored[:n_results]
+        ]
+
     collection = _get_collection()
 
     # Check how many chunks exist for this document to avoid requesting more than exist
@@ -194,7 +248,12 @@ def retrieve_evidence(
 
 
 def delete_document_chunks(document_id: str) -> None:
-    """Remove all indexed chunks for a document from ChromaDB."""
+    """Remove all indexed chunks for a document."""
+    if not CHROMA_AVAILABLE:
+        store_path = _fallback_store_file(document_id)
+        if store_path.exists():
+            store_path.unlink()
+        return
     try:
         collection = _get_collection()
         collection.delete(where={"document_id": document_id})
