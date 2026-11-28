@@ -81,6 +81,7 @@ export const documentsApi = {
   getPages: (id: string) => apiClient.get(`/documents/${id}/pages`),
   download: (id: string) => apiClient.get(`/documents/${id}/download`, { responseType: 'blob' }),
   reExtract: (id: string) => apiClient.post(`/documents/${id}/extract`),
+  publish: (id: string) => apiClient.post<{ id: string; is_published: boolean; message: string }>(`/documents/${id}/publish`),
   delete: (id: string) => apiClient.delete(`/documents/${id}`),
 }
 

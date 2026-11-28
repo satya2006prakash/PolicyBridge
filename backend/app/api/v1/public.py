@@ -50,9 +50,13 @@ def list_public_approved_policies(
     db: Session = Depends(get_db),
 ):
     """
-    Public read-only endpoint: returns ONLY policies that have Expert-Approved
-    findings. Draft, pending, rejected, and unverified findings are never exposed.
+    Public read-only endpoint: returns policies that have either been directly published
+    by an Administrator OR have Expert-Approved findings.
     """
+    # 1. Directly published policies by Admin
+    published_docs = db.query(PolicyDocument).filter(PolicyDocument.is_published == True).all()
+
+    # 2. Approved findings
     approved_findings_q = (
         db.query(BarrierFinding)
         .join(PolicyRequirement, BarrierFinding.requirement_id == PolicyRequirement.id)
@@ -68,6 +72,26 @@ def list_public_approved_policies(
     findings = approved_findings_q.order_by(BarrierFinding.updated_at.desc()).all()
 
     docs_map: dict[str, dict] = {}
+
+    # Seed with directly published documents
+    for doc in published_docs:
+        if q:
+            q_lower = q.strip().lower()
+            haystack = f"{doc.title} {doc.department or ''} {doc.domain or ''}".lower()
+            if q_lower not in haystack:
+                continue
+        docs_map[doc.id] = {
+            "id": doc.id,
+            "title": doc.title,
+            "department": doc.department,
+            "jurisdiction": doc.jurisdiction,
+            "state_region": doc.state_region,
+            "domain": doc.domain,
+            "document_type": doc.document_type,
+            "approved_findings": [],
+        }
+
+    # Add findings for approved policies
     for f in findings:
         doc = f.requirement.document if f.requirement else None
         if not doc:

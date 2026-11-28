@@ -39,6 +39,7 @@ export interface PolicyDocument {
   file_name: string
   file_size_bytes?: number
   total_pages?: number
+  is_published?: boolean
   processing_status: ProcessingStatus
   extraction_warnings?: string[]
   uploaded_by: string

@@ -9,6 +9,7 @@ import {
   Trash2,
   Eye,
   AlertTriangle,
+  Globe,
 } from 'lucide-react'
 import { documentsApi } from '../services/api'
 import { useAuth } from '../hooks/useAuth'
@@ -23,6 +24,7 @@ interface DocListItem {
   jurisdiction: string
   document_type: string
   processing_status: string
+  is_published?: boolean
   total_pages?: number
   file_name: string
   uploader?: { id: string; name: string; email: string; role: string }
@@ -55,6 +57,11 @@ export function DocumentsPage() {
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => documentsApi.delete(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['documents'] }),
+  })
+
+  const publishMutation = useMutation({
+    mutationFn: (id: string) => documentsApi.publish(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['documents'] }),
   })
 
@@ -208,12 +215,23 @@ export function DocumentsPage() {
                       </div>
                     </td>
                     <td className="px-5 py-4">
-                      <StatusBadge status={doc.processing_status} type="processing" />
-                      {doc.processing_status === 'failed' && (
-                        <div className="flex items-center gap-1 text-xs text-red-600 mt-1">
-                          <AlertTriangle className="w-3 h-3" /> Check warnings
-                        </div>
-                      )}
+                      <div className="flex flex-col gap-1">
+                        <StatusBadge status={doc.processing_status} type="processing" />
+                        {doc.is_published ? (
+                          <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300 w-fit">
+                            <Globe className="w-2.5 h-2.5" /> Published
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">
+                            Unpublished
+                          </span>
+                        )}
+                        {doc.processing_status === 'failed' && (
+                          <div className="flex items-center gap-1 text-xs text-red-600 mt-0.5">
+                            <AlertTriangle className="w-3 h-3" /> Check warnings
+                          </div>
+                        )}
+                      </div>
                     </td>
                     <td className="px-5 py-4 text-slate-700 tabular-nums">
                       {doc.total_pages ?? '—'}
@@ -229,6 +247,22 @@ export function DocumentsPage() {
                       >
                         <Eye className="w-3.5 h-3.5" /> Inspect
                       </Link>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => publishMutation.mutate(doc.id)}
+                          disabled={publishMutation.isPending}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded transition-colors ${
+                            doc.is_published
+                              ? 'bg-emerald-50 text-emerald-700 hover:bg-red-50 hover:text-red-700 border border-emerald-300'
+                              : 'bg-teal-600 hover:bg-teal-700 text-white'
+                          }`}
+                          title={doc.is_published ? 'Click to unpublish from Citizen Portal' : 'Publish to Citizen Portal'}
+                        >
+                          <Globe className="w-3 h-3" />
+                          {doc.is_published ? 'Published' : 'Publish'}
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleDownload(doc.id, doc.file_name)}

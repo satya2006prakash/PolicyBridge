@@ -192,6 +192,7 @@ def list_documents(
             "jurisdiction": d.jurisdiction,
             "document_type": d.document_type,
             "processing_status": d.processing_status,
+            "is_published": bool(d.is_published),
             "total_pages": d.total_pages,
             "file_name": d.file_name,
             "uploader": {"id": d.uploader.id, "name": d.uploader.name, "email": d.uploader.email, "role": d.uploader.role} if d.uploader else None,
@@ -293,6 +294,55 @@ def re_extract_document(
         entity_type="document", entity_id=document_id,
     )
     return {"message": "Re-extraction complete", "status": doc.processing_status, "total_pages": doc.total_pages}
+
+
+@router.post("/{document_id}/publish")
+def toggle_publish_document(
+    document_id: str,
+    payload: dict = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """
+    Admin-only endpoint: directly publish or unpublish a policy document to the Citizen Portal.
+    When published, auto-approves all findings so citizens can immediately view the findings guide.
+    """
+    doc = db.query(PolicyDocument).filter(PolicyDocument.id == document_id).first()
+    if not doc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+
+    doc.is_published = not bool(doc.is_published)
+
+    if doc.is_published:
+        findings = (
+            db.query(BarrierFinding)
+            .join(PolicyRequirement, BarrierFinding.requirement_id == PolicyRequirement.id)
+            .filter(PolicyRequirement.document_id == document_id)
+            .all()
+        )
+        for f in findings:
+            f.review_status = "approved"
+
+    db.commit()
+    db.refresh(doc)
+
+    action = "document_published" if doc.is_published else "document_unpublished"
+    audit_service.log(
+        db,
+        action=action,
+        user_id=payload.get("sub"),
+        entity_type="document",
+        entity_id=doc.id,
+        metadata={"title": doc.title, "is_published": doc.is_published},
+    )
+    return {
+        "id": doc.id,
+        "is_published": doc.is_published,
+        "message": (
+            "Policy is now published to the Citizen Portal!"
+            if doc.is_published
+            else "Policy has been unpublished from the Citizen Portal."
+        ),
+    }
 
 
 @router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)

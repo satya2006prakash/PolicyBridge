@@ -84,6 +84,7 @@ class PolicyDocument(Base):
     file_name = Column(String(500), nullable=False)
     file_size_bytes = Column(Integer, nullable=True)
     total_pages = Column(Integer, nullable=True)
+    is_published = Column(Boolean, default=False, nullable=False)
     uploaded_by = Column(String(36), ForeignKey("users.id"), nullable=False)
     processing_status = Column(
         Enum("uploaded", "extracting", "extracted", "indexing", "ready", "failed",

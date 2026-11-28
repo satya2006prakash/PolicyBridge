@@ -151,6 +151,7 @@ class DocumentResponse(BaseModel):
     file_name: str
     file_size_bytes: Optional[int]
     total_pages: Optional[int]
+    is_published: bool = False
     processing_status: str
     extraction_warnings: Optional[List[Any]]
     uploaded_by: str
@@ -169,6 +170,7 @@ class DocumentListItem(BaseModel):
     jurisdiction: str
     document_type: str
     processing_status: str
+    is_published: bool = False
     total_pages: Optional[int]
     file_name: str
     uploader: Optional[UserSummary]

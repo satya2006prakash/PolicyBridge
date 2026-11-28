@@ -9,6 +9,7 @@ import {
   Play,
   FileText,
   ExternalLink,
+  Globe,
 } from 'lucide-react'
 import { documentsApi, analysisApi } from '../services/api'
 import { useAuth } from '../hooks/useAuth'
@@ -61,6 +62,19 @@ export function DocumentDetailPage() {
     },
   })
 
+  const publishMutation = useMutation({
+    mutationFn: () => documentsApi.publish(id!),
+    onSuccess: () => {
+      setActionError(null)
+      queryClient.invalidateQueries({ queryKey: ['document', id] })
+      queryClient.invalidateQueries({ queryKey: ['documents'] })
+    },
+    onError: (err: unknown) => {
+      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      setActionError(msg || 'Could not update publication status.')
+    },
+  })
+
   const handleDownload = async () => {
     if (!doc) return
     try {
@@ -105,6 +119,15 @@ export function DocumentDetailPage() {
           <h1 className="text-2xl font-bold text-navy-900">{doc.title}</h1>
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
             <StatusBadge status={doc.processing_status} type="processing" />
+            {doc.is_published ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                <Globe className="w-3 h-3" /> Live on Citizen Portal
+              </span>
+            ) : (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600">
+                Not Published to Citizen Portal
+              </span>
+            )}
             <span>• {doc.file_name}</span>
             {doc.total_pages !== undefined && <span>• {doc.total_pages} pages</span>}
           </div>
@@ -118,6 +141,27 @@ export function DocumentDetailPage() {
           >
             <Download className="w-4 h-4" /> Download PDF
           </button>
+
+          {user?.role === 'admin' && (
+            <button
+              type="button"
+              onClick={() => publishMutation.mutate()}
+              disabled={publishMutation.isPending}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-md transition-all shadow-sm ${
+                doc.is_published
+                  ? 'bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-red-50 hover:text-red-700 hover:border-red-300'
+                  : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+              }`}
+              title={doc.is_published ? 'Click to unpublish from Citizen Portal' : 'Make this policy visible to citizens'}
+            >
+              <Globe className={`w-4 h-4 ${publishMutation.isPending ? 'animate-spin' : ''}`} />
+              {publishMutation.isPending
+                ? 'Updating...'
+                : doc.is_published
+                ? '✓ Published to Citizen Portal (Click to Unpublish)'
+                : 'Publish to Citizen Portal'}
+            </button>
+          )}
 
           {canAnalyse && (
             <>

@@ -2,15 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { Eye, EyeOff, Lock, Mail, AlertCircle, BookOpen, ArrowRight } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth'
-import { authApi } from '../services/api'
 import { PwaInstallButton } from '../components/common/PwaInstallButton'
-import type { UserRole } from '../types'
-
-function getDashboardPath(role: UserRole): string {
-  if (role === 'admin') return '/admin/dashboard'
-  if (role === 'reviewer') return '/reviewer/dashboard'
-  return '/analyst/dashboard'
-}
 
 export function LoginPage() {
   const { login } = useAuth()
@@ -34,10 +26,8 @@ export function LoginPage() {
     setIsSubmitting(true)
     try {
       await login(email.trim(), password)
-      // After login() completes, the token is in localStorage; fetch role from /me
-      const meRes = await authApi.me()
-      const role: UserRole = meRes.data.role
-      navigate(getDashboardPath(role), { replace: true })
+      // Administrator access only
+      navigate('/admin/dashboard', { replace: true })
     } catch (err: unknown) {
       const axiosErr = err as { response?: { status?: number; data?: { detail?: string } }; message?: string }
       if (axiosErr.response?.data?.detail) {
@@ -69,9 +59,9 @@ export function LoginPage() {
       <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="card p-6 sm:p-8">
           <div className="mb-6">
-            <h2 className="text-lg font-semibold text-navy-900">Authorised Access Sign-In</h2>
+            <h2 className="text-lg font-semibold text-navy-900">Administrator Sign-In</h2>
             <p className="text-xs text-slate-500 mt-1">
-              Restricted to authorised policy analysts, expert reviewers, and administrators.
+              Restricted to authorized system administrators only.
             </p>
           </div>
 
@@ -97,7 +87,7 @@ export function LoginPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="analyst@institution.gov"
+                  placeholder="satya2006prakash@gmail.com"
                   className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-teal-600"
                 />
               </div>

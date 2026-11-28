@@ -35,6 +35,11 @@ def login(request: Request, body: LoginRequest, db: Session = Depends(get_db)):
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is deactivated. Contact your administrator.",
         )
+    if user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access restricted. Only System Administrators can sign in.",
+        )
     token = create_access_token(subject=user.id, role=user.role)
     audit_service.log(
         db,
