@@ -8,7 +8,7 @@ from typing import Optional
 
 from sqlalchemy import (
     Boolean, Column, DateTime, Enum, Float, ForeignKey,
-    Integer, JSON, String, Text, Date
+    Integer, JSON, LargeBinary, String, Text, Date
 )
 from sqlalchemy.orm import relationship, DeclarativeBase
 from sqlalchemy.dialects.sqlite import TEXT as SQLITE_TEXT
@@ -78,7 +78,8 @@ class PolicyDocument(Base):
     publication_date = Column(Date, nullable=True)
     effective_date = Column(Date, nullable=True)
     source_url = Column(String(1000), nullable=True)
-    file_storage_key = Column(String(500), nullable=False)
+    file_storage_key = Column(String(500), nullable=True)   # legacy / local dev path
+    file_content = Column(LargeBinary, nullable=True)        # PDF bytes stored in DB (production)
     file_hash = Column(String(64), nullable=False)
     file_name = Column(String(500), nullable=False)
     file_size_bytes = Column(Integer, nullable=True)

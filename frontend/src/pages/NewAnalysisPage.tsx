@@ -88,11 +88,25 @@ export function NewAnalysisPage() {
       // Navigate to Document Detail & Extraction Preview first (no automatic expensive AI run)
       navigate(`/documents/${res.data.id}`)
     } catch (err: unknown) {
-      const axiosErr = err as { response?: { data?: { detail?: string } } }
-      setError(
-        axiosErr.response?.data?.detail ||
-          'Failed to upload policy document. Please verify the file and try again.'
-      )
+      let msg = 'Failed to upload policy document. Please verify the file and try again.'
+      const axiosErr = err as {
+        message?: string
+        response?: {
+          status?: number
+          data?: { detail?: string | Array<{ loc?: string[]; msg?: string }> }
+        }
+      }
+      const detail = axiosErr.response?.data?.detail
+      if (typeof detail === 'string') {
+        msg = detail
+      } else if (Array.isArray(detail)) {
+        msg = detail.map((d) => d.msg || JSON.stringify(d)).join('; ')
+      } else if (axiosErr.response?.status === 413) {
+        msg = 'File size is too large for the server to process.'
+      } else if (axiosErr.message) {
+        msg = `${msg} (${axiosErr.message})`
+      }
+      setError(msg)
     } finally {
       setIsSubmitting(false)
     }

@@ -18,6 +18,10 @@ apiClient.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
+  // When sending FormData, let the browser automatically set Content-Type with boundary
+  if (config.data instanceof FormData) {
+    delete config.headers['Content-Type']
+  }
   return config
 })
 
@@ -68,10 +72,7 @@ export const usersApi = {
 // Documents
 // ---------------------------------------------------------------------------
 export const documentsApi = {
-  upload: (formData: FormData) =>
-    apiClient.post('/documents', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    }),
+  upload: (formData: FormData) => apiClient.post('/documents', formData),
   list: (params?: {
     skip?: number; limit?: number; search?: string;
     domain?: string; jurisdiction?: string; status?: string

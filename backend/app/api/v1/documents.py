@@ -20,7 +20,7 @@ from app.models.models import PolicyDocument, DocumentPage, DocumentChunk, Audit
 from app.schemas.schemas import DocumentResponse, DocumentListItem, PageResponse
 from app.core.permissions import require_analyst_or_above, require_admin, require_any_role, UserRole
 from app.core.access import assert_document_access, REVIEWABLE_STATUSES
-from app.services.document_service import validate_pdf_file, compute_file_hash, save_file, read_file, delete_file
+from app.services.document_service import validate_pdf_file, compute_file_hash, save_file, read_file_content, read_file, delete_file
 from app.services.embedding_service import delete_document_chunks
 from app.services.extraction_service import extract_pages, get_page_count
 from app.services.audit_service import audit_service
@@ -59,7 +59,7 @@ async def upload_document(
             detail=f"A document with identical content already exists (ID: {existing.id}). Upload a different file.",
         )
 
-    # Save file privately
+    # Save file — disk on SQLite (local dev), returns a key; DB bytes set below
     storage_key = save_file(content, file.filename or "document.pdf")
 
     # Parse dates safely
@@ -84,6 +84,7 @@ async def upload_document(
         effective_date=eff_date,
         source_url=source_url,
         file_storage_key=storage_key,
+        file_content=content,          # store PDF bytes in DB (Postgres) for persistence
         file_hash=file_hash,
         file_name=file.filename or "document.pdf",
         file_size_bytes=len(content),
@@ -256,7 +257,7 @@ def download_document(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
     assert_document_access(db, doc, payload)
 
-    content = read_file(doc.file_storage_key)
+    content = read_file_content(doc.file_storage_key, doc.file_content)
     audit_service.log(
         db, action="document_downloaded", user_id=payload.get("sub"),
         entity_type="document", entity_id=document_id,
@@ -283,7 +284,7 @@ def re_extract_document(
     db.query(DocumentPage).filter(DocumentPage.document_id == document_id).delete()
     db.commit()
 
-    content = read_file(doc.file_storage_key)
+    content = read_file_content(doc.file_storage_key, doc.file_content)
     _run_extraction(db, doc, content)
     db.refresh(doc)
 
