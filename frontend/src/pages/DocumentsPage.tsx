@@ -10,6 +10,8 @@ import {
   Eye,
   AlertTriangle,
   Globe,
+  CheckCircle2,
+  ExternalLink,
 } from 'lucide-react'
 import { documentsApi } from '../services/api'
 import { useAuth } from '../hooks/useAuth'
@@ -41,6 +43,9 @@ export function DocumentsPage() {
   const [jurisdiction, setJurisdiction] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [domainFilter, setDomainFilter] = useState('')
+  const [publishingId, setPublishingId] = useState<string | null>(null)
+  const [toastMessage, setToastMessage] = useState<string | null>(null)
+  const [toastError, setToastError] = useState<string | null>(null)
 
   const { data: documents = [], isLoading, isError, error, refetch } = useQuery<DocListItem[]>({
     queryKey: ['documents', search, jurisdiction, statusFilter, domainFilter],
@@ -61,8 +66,27 @@ export function DocumentsPage() {
   })
 
   const publishMutation = useMutation({
-    mutationFn: (id: string) => documentsApi.publish(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['documents'] }),
+    mutationFn: async (id: string) => {
+      setPublishingId(id)
+      return documentsApi.publish(id)
+    },
+    onSuccess: (res, docId) => {
+      setToastError(null)
+      setToastMessage(res.data.message || (res.data.is_published ? 'Policy published to Citizen Portal!' : 'Policy unpublished.'))
+      queryClient.setQueryData<DocListItem[]>(
+        ['documents', search, jurisdiction, statusFilter, domainFilter],
+        (old) => (old ? old.map((d) => (d.id === docId ? { ...d, is_published: res.data.is_published } : d)) : [])
+      )
+      queryClient.invalidateQueries({ queryKey: ['documents'] })
+    },
+    onError: (err: unknown) => {
+      setToastMessage(null)
+      const msg = (err as { response?: { data?: { detail?: string } }; message?: string })?.response?.data?.detail || (err as { message?: string })?.message
+      setToastError(msg || 'Failed to update publication status.')
+    },
+    onSettled: () => {
+      setPublishingId(null)
+    },
   })
 
   const handleDownload = async (id: string, fileName: string) => {
@@ -100,6 +124,40 @@ export function DocumentsPage() {
           </Link>
         )}
       </div>
+
+      {toastMessage && (
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-lg p-3 text-sm flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>{toastMessage}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link to="/citizen" className="text-teal-700 hover:text-teal-900 text-xs font-semibold inline-flex items-center gap-1">
+              <ExternalLink className="w-3 h-3" /> View Citizen Portal
+            </Link>
+            <button
+              type="button"
+              onClick={() => setToastMessage(null)}
+              className="text-slate-400 hover:text-slate-600 text-xs ml-2"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
+
+      {toastError && (
+        <div className="bg-red-50 border border-red-200 text-red-800 rounded-lg p-3 text-sm flex items-center justify-between">
+          <span>{toastError}</span>
+          <button
+            type="button"
+            onClick={() => setToastError(null)}
+            className="text-red-600 hover:text-red-800 text-xs font-semibold"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="card p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -251,16 +309,20 @@ export function DocumentsPage() {
                         <button
                           type="button"
                           onClick={() => publishMutation.mutate(doc.id)}
-                          disabled={publishMutation.isPending}
+                          disabled={publishingId === doc.id}
                           className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded transition-colors ${
                             doc.is_published
-                              ? 'bg-emerald-50 text-emerald-700 hover:bg-red-50 hover:text-red-700 border border-emerald-300'
+                              ? 'bg-emerald-50 text-emerald-800 hover:bg-red-50 hover:text-red-700 border border-emerald-300'
                               : 'bg-teal-600 hover:bg-teal-700 text-white'
                           }`}
                           title={doc.is_published ? 'Click to unpublish from Citizen Portal' : 'Publish to Citizen Portal'}
                         >
-                          <Globe className="w-3 h-3" />
-                          {doc.is_published ? 'Published' : 'Publish'}
+                          <Globe className={`w-3 h-3 ${publishingId === doc.id ? 'animate-spin' : ''}`} />
+                          {publishingId === doc.id
+                            ? 'Updating...'
+                            : doc.is_published
+                            ? 'Published'
+                            : 'Publish'}
                         </button>
                       )}
                       <button
