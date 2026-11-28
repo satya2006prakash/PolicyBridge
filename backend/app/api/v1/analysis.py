@@ -133,6 +133,7 @@ def get_analysis_status(
         assert_document_access(db, analysis.document, payload)
     return {
         "analysis_id": analysis.id,
+        "document_id": analysis.document_id,
         "status": analysis.status,
         "stage_details": analysis.stage_details,
         "error_message": analysis.error_message,

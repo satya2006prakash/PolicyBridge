@@ -77,15 +77,20 @@ export function AnalysisWorkspacePage() {
   })
 
   const publishMutation = useMutation({
-    mutationFn: () => {
-      const docId = statusData?.document_id
-      if (!docId) throw new Error('Document ID not available.')
+    mutationFn: async () => {
+      let docId = statusData?.document_id
+      if (!docId) {
+        const res = await analysisApi.get(id!)
+        docId = res.data.document_id
+      }
+      if (!docId) throw new Error('Document ID could not be resolved.')
       return documentsApi.publish(docId)
     },
     onSuccess: (res) => {
       setPublishError(null)
       setPublishSuccess(res.data.message || 'All findings approved and published to the Citizen Portal!')
       queryClient.invalidateQueries({ queryKey: ['analysis-findings', id] })
+      queryClient.invalidateQueries({ queryKey: ['analysis-status', id] })
     },
     onError: (err: unknown) => {
       setPublishSuccess(null)
