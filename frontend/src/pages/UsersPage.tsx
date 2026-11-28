@@ -146,7 +146,7 @@ export function UsersPage() {
                       </span>
                     </td>
                     <td className="px-5 py-3.5 text-right">
-                      {u.id !== currentUser?.id && (
+                      {u.role !== 'admin' && u.id !== currentUser?.id ? (
                         <button
                           type="button"
                           onClick={() => toggleStatusMutation.mutate({ id: u.id, isActive: !u.is_active })}
@@ -154,6 +154,8 @@ export function UsersPage() {
                         >
                           {u.is_active ? 'Deactivate' : 'Activate'}
                         </button>
+                      ) : (
+                        <span className="text-xs text-slate-400">Protected</span>
                       )}
                     </td>
                   </tr>

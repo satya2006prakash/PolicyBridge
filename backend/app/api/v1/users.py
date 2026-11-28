@@ -93,6 +93,11 @@ def update_user_status(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     if user.id == payload.get("sub"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot deactivate your own account")
+    if user.role == "admin" and not body.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Admin accounts cannot be deactivated. Only Policy Analyst and Expert Reviewer accounts can be deactivated.",
+        )
     user.is_active = body.is_active
     db.commit()
     db.refresh(user)
