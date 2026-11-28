@@ -43,7 +43,13 @@ class Settings(BaseSettings):
     embedding_model: str = "models/gemini-embedding-001"
 
     # CORS
-    allowed_origins: Annotated[List[str], NoDecode] = ["http://localhost:5173", "http://localhost:3000"]
+    allowed_origins: Annotated[List[str], NoDecode] = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:3000",
+        "https://policy-bridge.vercel.app",
+        "https://policybridge.vercel.app",
+    ]
 
     @field_validator("allowed_origins", "allowed_file_types", mode="before")
     @classmethod
