@@ -24,15 +24,33 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
+_db_init_error: str | None = None
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application startup/shutdown lifecycle."""
+    global _db_init_error
     logger.info("PolicyBridge AI starting up...")
     # Ensure storage directories exist
-    os.makedirs(settings.storage_path, exist_ok=True)
-    os.makedirs(settings.chroma_db_path, exist_ok=True)
+    try:
+        os.makedirs(settings.storage_path, exist_ok=True)
+        os.makedirs(settings.chroma_db_path, exist_ok=True)
+    except Exception as e:
+        logger.warning(f"Could not create storage directories: {e}")
+
     # Initialise database (create tables, seed admin)
-    init_db()
+    try:
+        init_db()
+        _db_init_error = None
+    except Exception as e:
+        # Sanitize any credentials before logging/storing
+        msg = str(e)
+        if "@" in msg:
+            msg = msg.split("@")[-1]
+        _db_init_error = f"{type(e).__name__}: {msg}"
+        logger.error(f"Database initialisation failed: {_db_init_error}")
+
     logger.info(f"LLM configured: {settings.llm_configured}")
     if not settings.llm_configured:
         logger.warning(
@@ -99,9 +117,11 @@ app.include_router(public.router, prefix=API_PREFIX)
 @app.get("/health", tags=["System"])
 def health_check():
     return {
-        "status": "healthy",
+        "status": "degraded" if _db_init_error else "healthy",
         "app": settings.app_name,
         "version": "1.0.0",
         "llm_configured": settings.llm_configured,
+        "db_backend": "sqlite" if settings.is_sqlite else "postgresql",
+        "db_error": _db_init_error,
         "environment": settings.app_env,
     }

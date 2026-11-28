@@ -84,6 +84,10 @@ class Settings(BaseSettings):
                     self.database_url = candidate
                     break
 
+        # Guard against accidentally pasting a Supabase HTTPS URL instead of postgresql://
+        if self.database_url.startswith(("http://", "https://")):
+            self.database_url = "sqlite:///./policybridge.db"
+
         if self.database_url.startswith("postgres://"):
             self.database_url = "postgresql://" + self.database_url[len("postgres://"):]
 
@@ -98,7 +102,12 @@ class Settings(BaseSettings):
             sep = "&" if "?" in self.database_url else "?"
             self.database_url = f"{self.database_url}{sep}sslmode=require"
 
-        if os.environ.get("VERCEL") == "1":
+        is_serverless_ro = bool(
+            os.environ.get("VERCEL")
+            or os.environ.get("VERCEL_ENV")
+            or not os.access(".", os.W_OK)
+        )
+        if is_serverless_ro:
             if self.database_url == "sqlite:///./policybridge.db":
                 self.database_url = "sqlite:////tmp/policybridge.db"
             if self.storage_path == "./storage/uploads":

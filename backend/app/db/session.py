@@ -20,7 +20,7 @@ else:
     engine_kwargs["pool_pre_ping"] = True
     engine_kwargs["pool_recycle"] = 300
     # Use NullPool on Vercel serverless so Supabase connection pooler handles pooling
-    if os.environ.get("VERCEL") == "1":
+    if os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"):
         engine_kwargs["poolclass"] = NullPool
 
 engine = create_engine(
