@@ -85,8 +85,11 @@ export function NewAnalysisPage() {
     setIsSubmitting(true)
     try {
       const res = await documentsApi.upload(formData)
-      // Navigate to Document Detail & Extraction Preview first (no automatic expensive AI run)
-      navigate(`/documents/${res.data.id}`)
+      if (res.data.latest_analysis_id) {
+        navigate(`/analyses/${res.data.latest_analysis_id}`)
+      } else {
+        navigate(`/documents/${res.data.id}`)
+      }
     } catch (err: unknown) {
       let msg = 'Failed to upload policy document. Please verify the file and try again.'
       const axiosErr = err as {

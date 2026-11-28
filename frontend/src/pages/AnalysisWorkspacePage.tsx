@@ -1,7 +1,8 @@
+import { useState } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
-import { useQuery, useMutation } from '@tanstack/react-query'
-import { CheckCircle2, Clock, XCircle, Loader2, FileBarChart, ArrowRight } from 'lucide-react'
-import { analysisApi, reportsApi } from '../services/api'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { CheckCircle2, Clock, XCircle, Loader2, FileBarChart, ArrowRight, Globe, ExternalLink } from 'lucide-react'
+import { analysisApi, reportsApi, documentsApi } from '../services/api'
 import { useAuth } from '../hooks/useAuth'
 import { LoadingState, ErrorAlert, EmptyState } from '../components/common/States'
 import { StatusBadge } from '../components/common/StatusBadge'
@@ -21,6 +22,7 @@ const STAGE_ORDER = PIPELINE_STAGES.map((s) => s.key)
 
 interface StatusPayload {
   analysis_id: string
+  document_id?: string
   status: string
   stage_details?: { stage?: string; requirements_extracted?: number; findings_created?: number }
   error_message?: string
@@ -39,8 +41,11 @@ interface FindingSummary {
 export function AnalysisWorkspacePage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const { user } = useAuth()
   const canGenerateReviewed = user?.role === 'admin' || user?.role === 'reviewer'
+  const [publishSuccess, setPublishSuccess] = useState<string | null>(null)
+  const [publishError, setPublishError] = useState<string | null>(null)
 
   const { data: statusData, isLoading, isError, error, refetch } = useQuery<StatusPayload>({
     queryKey: ['analysis-status', id],
@@ -71,6 +76,24 @@ export function AnalysisWorkspacePage() {
     onSuccess: () => navigate('/reports'),
   })
 
+  const publishMutation = useMutation({
+    mutationFn: () => {
+      const docId = statusData?.document_id
+      if (!docId) throw new Error('Document ID not available.')
+      return documentsApi.publish(docId)
+    },
+    onSuccess: (res) => {
+      setPublishError(null)
+      setPublishSuccess(res.data.message || 'All findings approved and published to the Citizen Portal!')
+      queryClient.invalidateQueries({ queryKey: ['analysis-findings', id] })
+    },
+    onError: (err: unknown) => {
+      setPublishSuccess(null)
+      const msg = (err as { response?: { data?: { detail?: string } }; message?: string })?.response?.data?.detail || (err as { message?: string })?.message
+      setPublishError(msg || 'Could not publish to Citizen Portal.')
+    },
+  })
+
   if (isLoading) return <LoadingState message="Loading analysis workspace..." />
   if (isError || !statusData) {
     return (
@@ -98,6 +121,17 @@ export function AnalysisWorkspacePage() {
           <StatusBadge status={statusData.status} type="processing" />
           {isCompleted && (
             <>
+              {user?.role === 'admin' && (
+                <button
+                  type="button"
+                  onClick={() => publishMutation.mutate()}
+                  disabled={publishMutation.isPending}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold rounded-md shadow-sm transition-colors"
+                >
+                  <Globe className={`w-4 h-4 ${publishMutation.isPending ? 'animate-spin' : ''}`} />
+                  {publishMutation.isPending ? 'Publishing...' : 'Approve & Publish to Citizen Portal'}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => generateReportMutation.mutate('draft')}
@@ -122,6 +156,23 @@ export function AnalysisWorkspacePage() {
           )}
         </div>
       </div>
+
+      {publishSuccess && (
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-center gap-2 text-sm font-semibold">
+            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+            <span>{publishSuccess}</span>
+          </div>
+          <Link
+            to="/citizen"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium rounded shadow-sm transition-colors shrink-0"
+          >
+            <ExternalLink className="w-3.5 h-3.5" /> View on Citizen Portal
+          </Link>
+        </div>
+      )}
+
+      {publishError && <ErrorAlert message={publishError} />}
 
       {statusData.status === 'failed' && (
         <ErrorAlert message={statusData.error_message || 'Analysis pipeline failed.'} />

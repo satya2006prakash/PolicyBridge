@@ -4,8 +4,12 @@ Uses PyMuPDF to extract text page by page with quality assessment,
 heading/paragraph preservation, and a Phase 2 OCR fallback interface.
 """
 import logging
+import base64
 from abc import ABC, abstractmethod
 from typing import List, Dict, Any, Optional
+import httpx
+
+from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -18,11 +22,11 @@ except ImportError:
 
 
 # ---------------------------------------------------------------------------
-# Phase 2 OCR Fallback Interface
+# OCR Provider Interface & Gemini Vision Implementation
 # ---------------------------------------------------------------------------
 
 class OCRProvider(ABC):
-    """Abstract OCR interface to support Tesseract or cloud OCR in Phase 2."""
+    """Abstract OCR interface."""
 
     @abstractmethod
     def is_available(self) -> bool:
@@ -33,16 +37,71 @@ class OCRProvider(ABC):
         """Extract text from a rendered PDF page image."""
 
 
+class GeminiVisionOCRProvider(OCRProvider):
+    """Uses Google Gemini Vision to extract and transcribe text from scanned/image pages."""
+
+    def is_available(self) -> bool:
+        return bool(settings.llm_configured)
+
+    def extract_page_text(self, page_image_bytes: bytes, page_number: int) -> str:
+        if not self.is_available():
+            return ""
+        try:
+            b64 = base64.b64encode(page_image_bytes).decode("utf-8")
+            model_name = settings.llm_model
+            if not model_name.startswith("models/"):
+                model_name = f"models/{model_name}"
+
+            url = f"https://generativelanguage.googleapis.com/v1beta/{model_name}:generateContent"
+            payload = {
+                "contents": [
+                    {
+                        "parts": [
+                            {
+                                "text": (
+                                    "Extract and transcribe all text from this government policy page accurately and completely. "
+                                    "Capture every rule, eligibility criterion, required document, procedure, and heading. "
+                                    "Preserve the document's structure. Return only the extracted text without any conversational preamble."
+                                )
+                            },
+                            {
+                                "inline_data": {
+                                    "mime_type": "image/png",
+                                    "data": b64,
+                                }
+                            },
+                        ]
+                    }
+                ],
+                "generationConfig": {
+                    "temperature": 0.0,
+                    "maxOutputTokens": 4096,
+                },
+            }
+            res = httpx.post(url, params={"key": settings.gemini_api_key}, json=payload, timeout=60.0)
+            if res.status_code == 200:
+                data = res.json()
+                candidates = data.get("candidates") or []
+                if candidates:
+                    parts = candidates[0].get("content", {}).get("parts") or []
+                    text = "".join(p.get("text", "") for p in parts).strip()
+                    logger.info(f"Gemini OCR extracted {len(text)} chars from page {page_number}")
+                    return text
+            else:
+                logger.warning(f"Gemini OCR HTTP {res.status_code} on page {page_number}: {res.text[:200]}")
+        except Exception as e:
+            logger.warning(f"Gemini OCR error on page {page_number}: {e}")
+        return ""
+
+
 class Phase2StubOCRProvider(OCRProvider):
-    """Default MVP stub: flags scanned pages for Phase 2 OCR rather than silently omitting them."""
+    """Default stub fallback if LLM is not configured."""
 
     def is_available(self) -> bool:
         return False
 
     def extract_page_text(self, page_image_bytes: bytes, page_number: int) -> str:
-        raise NotImplementedError(
-            f"OCR is scheduled for Phase 2 (Tesseract integration). Page {page_number} cannot be OCR-processed yet."
-        )
+        return ""
 
 
 def _extract_structured_page_text(page) -> str:
@@ -71,7 +130,7 @@ def extract_pages(
     if not PYMUPDF_AVAILABLE:
         raise RuntimeError("PyMuPDF is not installed. Run: pip install pymupdf")
 
-    ocr = ocr_provider or Phase2StubOCRProvider()
+    ocr = ocr_provider or (GeminiVisionOCRProvider() if settings.llm_configured else Phase2StubOCRProvider())
     pages: List[Dict[str, Any]] = []
     warnings: List[str] = []
 
@@ -95,26 +154,24 @@ def extract_pages(
                 image_count = len(page.get_images(full=False))
                 method = "pymupdf"
 
-                if char_count == 0 and image_count > 0:
-                    if ocr.is_available():
-                        pix = page.get_pixmap(dpi=200)
-                        text = ocr.extract_page_text(pix.tobytes("png"), page_number)
-                        char_count = len(text.strip())
-                        method = "ocr"
-                        quality = "normal" if char_count >= 50 else "low"
-                        warning = None if quality == "normal" else f"Page {page_number}: Low OCR text extracted ({char_count} chars)."
-                    else:
-                        quality = "needs_ocr"
-                        warning = (
-                            f"Page {page_number}: No extractable text; contains {image_count} image(s). "
-                            "Scanned/image-only page requires OCR (Phase 2)."
-                        )
-                elif char_count == 0:
+                # If text is empty or very sparse and page has images (or is a scanned doc), run OCR
+                if char_count < 50 and ocr.is_available():
+                    try:
+                        pix = page.get_pixmap(dpi=150)
+                        ocr_text = ocr.extract_page_text(pix.tobytes("png"), page_number)
+                        if len(ocr_text.strip()) > char_count:
+                            text = ocr_text
+                            char_count = len(text.strip())
+                            method = "gemini_ocr"
+                    except Exception as ocr_err:
+                        logger.warning(f"OCR execution failed on page {page_number}: {ocr_err}")
+
+                if char_count == 0:
                     quality = "empty"
-                    warning = f"Page {page_number}: No extractable text found (blank or non-text page)."
+                    warning = f"Page {page_number}: No text extracted from page."
                 elif char_count < 50:
                     quality = "low"
-                    warning = f"Page {page_number}: Very little text extracted ({char_count} chars). Content may be incomplete."
+                    warning = f"Page {page_number}: Low text extracted ({char_count} chars)."
                 else:
                     quality = "normal"
                     warning = None

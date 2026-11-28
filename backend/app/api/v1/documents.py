@@ -10,7 +10,7 @@ DELETE /api/v1/documents/{id}             Delete document (admin only)
 """
 import logging
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Query
+from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Query, BackgroundTasks
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 from datetime import date
@@ -43,6 +43,7 @@ async def upload_document(
     publication_date: Optional[str] = Form(None),
     effective_date: Optional[str] = Form(None),
     source_url: Optional[str] = Form(None),
+    background_tasks: BackgroundTasks = None,
     payload: dict = Depends(require_analyst_or_above),
     db: Session = Depends(get_db),
 ):
@@ -95,16 +96,45 @@ async def upload_document(
     db.commit()
     db.refresh(doc)
 
-    # Trigger extraction immediately (synchronous for now; async job in Phase 4)
+    # Trigger extraction immediately
     _run_extraction(db, doc, content)
 
     db.refresh(doc)
+
+    # Automatically launch AI extraction & barrier analysis so admin doesn't need manual steps
+    from app.core.config import settings
+    from app.models.models import Analysis
+    from app.api.v1.analysis import _run_analysis_background
+
+    latest_analysis_id = None
+    if settings.llm_configured:
+        try:
+            analysis = Analysis(
+                document_id=doc.id,
+                initiated_by=payload.get("sub"),
+                status="pending",
+                stage_details={"stage": "Extracting requirements & assessing policy barriers"},
+            )
+            db.add(analysis)
+            db.commit()
+            db.refresh(analysis)
+            latest_analysis_id = analysis.id
+            if background_tasks:
+                background_tasks.add_task(_run_analysis_background, analysis.id)
+            else:
+                import threading
+                threading.Thread(target=_run_analysis_background, args=(analysis.id,), daemon=True).start()
+            logger.info(f"Auto-launched AI analysis {analysis.id} for document {doc.id}")
+        except Exception as err:
+            logger.error(f"Could not auto-start analysis for document {doc.id}: {err}")
 
     audit_service.log(
         db, action="document_uploaded", user_id=payload.get("sub"),
         entity_type="document", entity_id=doc.id,
         metadata={"title": title, "file_name": file.filename, "size_bytes": len(content)},
     )
+    # Attach dynamically so response schema passes it to frontend
+    setattr(doc, "latest_analysis_id", latest_analysis_id)
     return doc
 
 

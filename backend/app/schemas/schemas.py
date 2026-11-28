@@ -153,6 +153,7 @@ class DocumentResponse(BaseModel):
     total_pages: Optional[int]
     is_published: bool = False
     processing_status: str
+    latest_analysis_id: Optional[str] = None
     extraction_warnings: Optional[List[Any]]
     uploaded_by: str
     uploader: Optional[UserSummary]

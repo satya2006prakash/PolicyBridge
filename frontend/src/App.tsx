@@ -6,8 +6,6 @@ import { AppLayout } from './components/layout/AppLayout'
 import { LoadingState } from './components/common/States'
 import { LoginPage } from './pages/LoginPage'
 import { AdminDashboardPage } from './pages/AdminDashboardPage'
-import { AnalystDashboardPage } from './pages/AnalystDashboardPage'
-import { ReviewerDashboardPage } from './pages/ReviewerDashboardPage'
 import { DocumentsPage } from './pages/DocumentsPage'
 import { NewAnalysisPage } from './pages/NewAnalysisPage'
 import { DocumentDetailPage } from './pages/DocumentDetailPage'
@@ -15,7 +13,6 @@ import { AnalysisWorkspacePage } from './pages/AnalysisWorkspacePage'
 import { FindingsPage } from './pages/FindingsPage'
 import { FindingDetailPage } from './pages/FindingDetailPage'
 import { ComparisonPage } from './pages/ComparisonPage'
-import { ReviewQueuePage } from './pages/ReviewQueuePage'
 import { ReportsPage } from './pages/ReportsPage'
 import { AuditLogsPage } from './pages/AuditLogsPage'
 import { UsersPage } from './pages/UsersPage'
@@ -33,10 +30,8 @@ const queryClient = new QueryClient({
   },
 })
 
-function getDashboardPath(role: UserRole): string {
-  if (role === 'admin') return '/admin/dashboard'
-  if (role === 'reviewer') return '/reviewer/dashboard'
-  return '/analyst/dashboard'
+function getDashboardPath(_role?: UserRole): string {
+  return '/admin/dashboard'
 }
 
 /** Wraps a route: redirects to /login if unauthenticated, to correct dashboard if wrong role */
@@ -125,7 +120,7 @@ function AppRoutes() {
       {/* Root redirect */}
       <Route path="/" element={<RootRedirect />} />
 
-      {/* Role-specific dashboards */}
+      {/* Admin dashboard */}
       <Route
         path="/admin/dashboard"
         element={
@@ -134,25 +129,12 @@ function AppRoutes() {
           </ProtectedRoute>
         }
       />
-      <Route
-        path="/analyst/dashboard"
-        element={
-          <ProtectedRoute roles={['analyst', 'admin']}>
-            <AnalystDashboardPage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/reviewer/dashboard"
-        element={
-          <ProtectedRoute roles={['reviewer', 'admin']}>
-            <ReviewerDashboardPage />
-          </ProtectedRoute>
-        }
-      />
+      <Route path="/analyst/dashboard" element={<Navigate to="/admin/dashboard" replace />} />
+      <Route path="/reviewer/dashboard" element={<Navigate to="/admin/dashboard" replace />} />
+      <Route path="/reviews" element={<Navigate to="/findings" replace />} />
 
-      {/* Legacy /dashboard — redirect to role dashboard */}
-      <Route path="/dashboard" element={<RootRedirect />} />
+      {/* Legacy /dashboard — redirect to admin dashboard */}
+      <Route path="/dashboard" element={<Navigate to="/admin/dashboard" replace />} />
 
       {/* Shared protected routes */}
       <Route
@@ -213,11 +195,7 @@ function AppRoutes() {
       />
       <Route
         path="/reviews"
-        element={
-          <ProtectedRoute roles={['admin', 'reviewer']}>
-            <ReviewQueuePage />
-          </ProtectedRoute>
-        }
+        element={<Navigate to="/findings" replace />}
       />
       <Route
         path="/reports"

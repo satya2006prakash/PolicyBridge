@@ -6,10 +6,8 @@ import {
   FilePlus2,
   ShieldAlert,
   GitCompare,
-  ClipboardCheck,
   FileBarChart,
   ScrollText,
-  Users,
   Settings,
   LogOut,
   Menu,
@@ -30,40 +28,28 @@ interface NavItem {
   exact?: boolean
 }
 
-function getDashboardPath(role: UserRole): string {
-  if (role === 'admin') return '/admin/dashboard'
-  if (role === 'reviewer') return '/reviewer/dashboard'
-  return '/analyst/dashboard'
+function getDashboardPath(_role?: UserRole): string {
+  return '/admin/dashboard'
 }
 
-function getRoleBadgeStyle(role: UserRole): string {
-  if (role === 'admin') return 'bg-purple-500/20 text-purple-200'
-  if (role === 'reviewer') return 'bg-blue-500/20 text-blue-200'
-  return 'bg-teal-500/20 text-teal-200'
+function getRoleBadgeStyle(_role?: UserRole): string {
+  return 'bg-purple-500/20 text-purple-200'
 }
 
-function getRoleLabel(role: UserRole): string {
-  if (role === 'admin') return 'Administrator'
-  if (role === 'reviewer') return 'Expert Reviewer'
-  return 'Policy Analyst'
+function getRoleLabel(_role?: UserRole): string {
+  return 'Administrator'
 }
 
 const NAV_ITEMS: NavItem[] = [
-  // Dashboard items — each role sees its own
-  { label: 'Dashboard', to: '/admin/dashboard', icon: LayoutDashboard, roles: ['admin'], exact: true },
-  { label: 'Dashboard', to: '/analyst/dashboard', icon: LayoutDashboard, roles: ['analyst'], exact: true },
-  { label: 'Dashboard', to: '/reviewer/dashboard', icon: LayoutDashboard, roles: ['reviewer'], exact: true },
-  // Shared items
+  { label: 'Admin Dashboard', to: '/admin/dashboard', icon: LayoutDashboard, exact: true },
   { label: 'Policy Documents', to: '/documents', icon: FileText },
-  { label: 'New Analysis', to: '/analysis/new', icon: FilePlus2, roles: ['admin', 'analyst'] },
-  { label: 'Findings', to: '/findings', icon: ShieldAlert },
-  { label: 'Policy Comparison', to: '/comparison', icon: GitCompare, roles: ['admin', 'analyst'] },
-  { label: 'Review Queue', to: '/reviews', icon: ClipboardCheck, roles: ['admin', 'reviewer'] },
+  { label: 'Upload & Analyze', to: '/analysis/new', icon: FilePlus2 },
+  { label: 'Barrier Findings', to: '/findings', icon: ShieldAlert },
+  { label: 'Policy Comparison', to: '/comparison', icon: GitCompare },
   { label: 'Reports', to: '/reports', icon: FileBarChart },
-  { label: 'Citizen Reports', to: '/citizen-feedback', icon: MessageSquare },
+  { label: 'Citizen Feedback', to: '/citizen-feedback', icon: MessageSquare },
   { label: 'Citizen Portal', to: '/citizen', icon: Globe },
-  { label: 'Audit Logs', to: '/audit-logs', icon: ScrollText, roles: ['admin'] },
-  { label: 'User Management', to: '/users', icon: Users, roles: ['admin'] },
+  { label: 'Audit Logs', to: '/audit-logs', icon: ScrollText },
   { label: 'Settings', to: '/settings', icon: Settings },
 ]
 

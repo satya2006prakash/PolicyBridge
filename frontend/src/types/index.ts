@@ -40,6 +40,7 @@ export interface PolicyDocument {
   file_size_bytes?: number
   total_pages?: number
   is_published?: boolean
+  latest_analysis_id?: string
   processing_status: ProcessingStatus
   extraction_warnings?: string[]
   uploaded_by: string
