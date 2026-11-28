@@ -45,13 +45,21 @@ export function EmptyState({
   )
 }
 
-export function ErrorAlert({ message, onRetry }: { message: string; onRetry?: () => void }) {
+export function ErrorAlert({
+  message,
+  title = 'Unable to load data',
+  onRetry,
+}: {
+  message: string
+  title?: string
+  onRetry?: () => void
+}) {
   return (
     <div className="bg-red-50 border border-red-200 rounded-lg p-4 flex items-start justify-between gap-4 text-red-900" role="alert">
       <div className="flex items-start gap-3">
         <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
         <div>
-          <p className="text-sm font-semibold">Unable to load data</p>
+          <p className="text-sm font-semibold">{title}</p>
           <p className="text-sm text-red-700 mt-0.5">{message}</p>
         </div>
       </div>

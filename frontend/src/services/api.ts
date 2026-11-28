@@ -81,7 +81,7 @@ export const documentsApi = {
   getPages: (id: string) => apiClient.get(`/documents/${id}/pages`),
   download: (id: string) => apiClient.get(`/documents/${id}/download`, { responseType: 'blob' }),
   reExtract: (id: string) => apiClient.post(`/documents/${id}/extract`),
-  publish: (id: string) => apiClient.post<{ id: string; is_published: boolean; message: string }>(`/documents/${id}/publish`),
+  publish: (id: string) => apiClient.post<{ id: string; is_published: boolean; message: string }>(`/documents/${id}/publish`, {}),
   delete: (id: string) => apiClient.delete(`/documents/${id}`),
 }
 
@@ -93,6 +93,7 @@ export const analysisApi = {
     apiClient.post(`/documents/${documentId}/analysis`),
   get: (analysisId: string) => apiClient.get(`/analyses/${analysisId}`),
   status: (analysisId: string) => apiClient.get(`/analyses/${analysisId}/status`),
+  publish: (analysisId: string) => apiClient.post<{ id: string; is_published: boolean; message: string }>(`/analyses/${analysisId}/publish`, {}),
   requirements: (analysisId: string) => apiClient.get(`/analyses/${analysisId}/requirements`),
   findings: (analysisId: string) => apiClient.get(`/analyses/${analysisId}/findings`),
 }

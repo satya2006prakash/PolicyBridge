@@ -15,7 +15,7 @@ from typing import List
 from app.db.session import get_db, SessionLocal
 from app.models.models import PolicyDocument, Analysis, PolicyRequirement, BarrierFinding
 from app.schemas.schemas import AnalysisStartResponse, AnalysisStatusResponse
-from app.core.permissions import require_analyst_or_above, require_any_role, UserRole
+from app.core.permissions import require_analyst_or_above, require_any_role, require_admin, UserRole
 from app.core.access import assert_document_access, REVIEWABLE_STATUSES
 from app.core.limiter import limiter
 from app.services.audit_service import audit_service
@@ -128,6 +128,9 @@ def get_analysis_status(
 ):
     analysis = db.query(Analysis).filter(Analysis.id == analysis_id).first()
     if not analysis:
+        # Fallback: check if caller passed document_id
+        analysis = db.query(Analysis).filter(Analysis.document_id == analysis_id).order_by(Analysis.created_at.desc()).first()
+    if not analysis:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Analysis not found")
     if analysis.document:
         assert_document_access(db, analysis.document, payload)
@@ -135,9 +138,67 @@ def get_analysis_status(
         "analysis_id": analysis.id,
         "document_id": analysis.document_id,
         "status": analysis.status,
+        "is_published": bool(analysis.document.is_published) if analysis.document else False,
         "stage_details": analysis.stage_details,
         "error_message": analysis.error_message,
         "completed_at": analysis.completed_at.isoformat() if analysis.completed_at else None,
+    }
+
+
+@router.post("/analyses/{analysis_id}/publish")
+@router.post("/analyses/{analysis_id}/approve-and-publish")
+def publish_analysis(
+    analysis_id: str,
+    payload: dict = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """
+    Admin-only endpoint: directly approve all findings for an analysis and publish its parent document to the Citizen Portal.
+    Also handles if analysis_id is actually a document_id for full cross-compatibility.
+    """
+    analysis = db.query(Analysis).filter(Analysis.id == analysis_id).first()
+    doc = None
+    if analysis:
+        doc = db.query(PolicyDocument).filter(PolicyDocument.id == analysis.document_id).first()
+    else:
+        # Fallback: check if the ID passed was directly a document_id
+        doc = db.query(PolicyDocument).filter(PolicyDocument.id == analysis_id).first()
+        if doc:
+            analysis = db.query(Analysis).filter(Analysis.document_id == doc.id).first()
+
+    if not doc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document or analysis not found")
+
+    doc.is_published = True
+
+    # Auto-approve all findings for this document so citizens can view them
+    findings = (
+        db.query(BarrierFinding)
+        .join(PolicyRequirement, BarrierFinding.requirement_id == PolicyRequirement.id)
+        .filter(PolicyRequirement.document_id == doc.id)
+        .all()
+    )
+    for f in findings:
+        f.review_status = "approved"
+
+    db.commit()
+    db.refresh(doc)
+
+    audit_service.log(
+        db,
+        action="document_published",
+        user_id=payload.get("sub"),
+        entity_type="document",
+        entity_id=doc.id,
+        metadata={"title": doc.title, "analysis_id": analysis.id if analysis else None, "is_published": True},
+    )
+
+    return {
+        "id": doc.id,
+        "document_id": doc.id,
+        "analysis_id": analysis.id if analysis else None,
+        "is_published": True,
+        "message": f"Policy '{doc.title}' and all findings approved and published to the Citizen Portal!",
     }
 
 

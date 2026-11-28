@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from datetime import date
 
 from app.db.session import get_db
-from app.models.models import PolicyDocument, DocumentPage, DocumentChunk, AuditLog, BarrierFinding, PolicyRequirement
+from app.models.models import PolicyDocument, DocumentPage, DocumentChunk, AuditLog, BarrierFinding, PolicyRequirement, Analysis
 from app.schemas.schemas import DocumentResponse, DocumentListItem, PageResponse
 from app.core.permissions import require_analyst_or_above, require_admin, require_any_role, UserRole
 from app.core.access import assert_document_access, REVIEWABLE_STATUSES
@@ -327,6 +327,7 @@ def re_extract_document(
 
 
 @router.post("/{document_id}/publish")
+@router.patch("/{document_id}/publish")
 def toggle_publish_document(
     document_id: str,
     payload: dict = Depends(require_admin),
@@ -335,8 +336,15 @@ def toggle_publish_document(
     """
     Admin-only endpoint: directly publish or unpublish a policy document to the Citizen Portal.
     When published, auto-approves all findings so citizens can immediately view the findings guide.
+    Accepts either document_id or analysis_id for seamless flexibility.
     """
     doc = db.query(PolicyDocument).filter(PolicyDocument.id == document_id).first()
+    if not doc:
+        # Fallback: check if document_id is actually an analysis_id
+        analysis = db.query(Analysis).filter(Analysis.id == document_id).first()
+        if analysis:
+            doc = db.query(PolicyDocument).filter(PolicyDocument.id == analysis.document_id).first()
+
     if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
 
@@ -346,7 +354,7 @@ def toggle_publish_document(
         findings = (
             db.query(BarrierFinding)
             .join(PolicyRequirement, BarrierFinding.requirement_id == PolicyRequirement.id)
-            .filter(PolicyRequirement.document_id == document_id)
+            .filter(PolicyRequirement.document_id == doc.id)
             .all()
         )
         for f in findings:

@@ -24,6 +24,7 @@ interface StatusPayload {
   analysis_id: string
   document_id?: string
   status: string
+  is_published?: boolean
   stage_details?: { stage?: string; requirements_extracted?: number; findings_created?: number }
   error_message?: string
   completed_at?: string
@@ -78,19 +79,32 @@ export function AnalysisWorkspacePage() {
 
   const publishMutation = useMutation({
     mutationFn: async () => {
-      let docId = statusData?.document_id
-      if (!docId) {
-        const res = await analysisApi.get(id!)
-        docId = res.data.document_id
+      // 1. Try direct analysis publish endpoint (most robust as id is right in URL)
+      try {
+        const res = await analysisApi.publish(id!)
+        return res.data
+      } catch (err: unknown) {
+        // 2. Fallback to documentsApi publish with document_id or id
+        const targetId = statusData?.document_id || id!
+        try {
+          const res = await documentsApi.publish(targetId)
+          return res.data
+        } catch {
+          // Re-throw initial or secondary error with clean detail
+          const msg =
+            (err as { response?: { data?: { detail?: string } }; message?: string })?.response?.data?.detail ||
+            (err as { message?: string })?.message ||
+            'Could not publish policy to Citizen Portal.'
+          throw new Error(msg)
+        }
       }
-      if (!docId) throw new Error('Document ID could not be resolved.')
-      return documentsApi.publish(docId)
     },
-    onSuccess: (res) => {
+    onSuccess: (data) => {
       setPublishError(null)
-      setPublishSuccess(res.data.message || 'All findings approved and published to the Citizen Portal!')
+      setPublishSuccess(data.message || 'All findings approved and published to the Citizen Portal!')
       queryClient.invalidateQueries({ queryKey: ['analysis-findings', id] })
       queryClient.invalidateQueries({ queryKey: ['analysis-status', id] })
+      queryClient.invalidateQueries({ queryKey: ['documents'] })
     },
     onError: (err: unknown) => {
       setPublishSuccess(null)
@@ -124,6 +138,11 @@ export function AnalysisWorkspacePage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={statusData.status} type="processing" />
+          {statusData.is_published && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <CheckCircle2 className="w-3.5 h-3.5" /> Published to Citizen Portal
+            </span>
+          )}
           {isCompleted && (
             <>
               {user?.role === 'admin' && (
@@ -131,11 +150,28 @@ export function AnalysisWorkspacePage() {
                   type="button"
                   onClick={() => publishMutation.mutate()}
                   disabled={publishMutation.isPending}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold rounded-md shadow-sm transition-colors"
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 disabled:opacity-50 text-white text-xs font-semibold rounded-md shadow-sm transition-colors ${
+                    statusData.is_published
+                      ? 'bg-amber-600 hover:bg-amber-700'
+                      : 'bg-emerald-600 hover:bg-emerald-700'
+                  }`}
                 >
                   <Globe className={`w-4 h-4 ${publishMutation.isPending ? 'animate-spin' : ''}`} />
-                  {publishMutation.isPending ? 'Publishing...' : 'Approve & Publish to Citizen Portal'}
+                  {publishMutation.isPending
+                    ? 'Processing...'
+                    : statusData.is_published
+                    ? 'Unpublish from Citizen Portal'
+                    : 'Approve & Publish to Citizen Portal'}
                 </button>
+              )}
+              {statusData.is_published && (
+                <Link
+                  to="/citizen"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 bg-emerald-50 border border-emerald-300 hover:bg-emerald-100 text-emerald-800 text-xs font-medium rounded-md transition-colors"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  View on Portal
+                </Link>
               )}
               <button
                 type="button"
@@ -177,7 +213,7 @@ export function AnalysisWorkspacePage() {
         </div>
       )}
 
-      {publishError && <ErrorAlert message={publishError} />}
+      {publishError && <ErrorAlert title="Publishing Failed" message={publishError} />}
 
       {statusData.status === 'failed' && (
         <ErrorAlert message={statusData.error_message || 'Analysis pipeline failed.'} />
