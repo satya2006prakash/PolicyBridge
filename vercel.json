@@ -12,7 +12,7 @@
     },
     "backend": {
       "root": "backend",
-      "entrypoint": "vercel_entry.py"
+      "entrypoint": "vercel_entry:app"
     }
   },
   "rewrites": [
