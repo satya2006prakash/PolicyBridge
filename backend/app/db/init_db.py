@@ -13,10 +13,15 @@ logger = logging.getLogger(__name__)
 
 
 def seed_admin_user(db: Session) -> None:
-    """Create the default admin user if no users exist."""
+    """Create the default admin user if missing, and ensure it remains active."""
     existing = db.query(User).filter(User.email == settings.seed_admin_email).first()
     if existing:
-        logger.info("Admin user already exists, skipping seed.")
+        if not existing.is_active:
+            existing.is_active = True
+            db.commit()
+            logger.info(f"Re-activated seed admin user: {settings.seed_admin_email}")
+        else:
+            logger.info("Admin user already exists, skipping seed.")
         return
 
     admin = User(
