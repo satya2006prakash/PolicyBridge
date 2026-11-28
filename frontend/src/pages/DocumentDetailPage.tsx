@@ -25,6 +25,7 @@ export function DocumentDetailPage() {
   const canAnalyse = user?.role === 'admin' || user?.role === 'analyst'
   const [selectedPage, setSelectedPage] = useState<number | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null)
 
   const { data: doc, isLoading, isError, error, refetch } = useQuery<PolicyDocument>({
     queryKey: ['document', id],
@@ -64,12 +65,14 @@ export function DocumentDetailPage() {
 
   const publishMutation = useMutation({
     mutationFn: () => documentsApi.publish(id!),
-    onSuccess: () => {
+    onSuccess: (res) => {
       setActionError(null)
+      setActionSuccess(res.data.message || (res.data.is_published ? 'Policy published to Citizen Portal!' : 'Policy unpublished.'))
       queryClient.invalidateQueries({ queryKey: ['document', id] })
       queryClient.invalidateQueries({ queryKey: ['documents'] })
     },
     onError: (err: unknown) => {
+      setActionSuccess(null)
       const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
       setActionError(msg || 'Could not update publication status.')
     },
@@ -143,24 +146,35 @@ export function DocumentDetailPage() {
           </button>
 
           {user?.role === 'admin' && (
-            <button
-              type="button"
-              onClick={() => publishMutation.mutate()}
-              disabled={publishMutation.isPending}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-md transition-all shadow-sm ${
-                doc.is_published
-                  ? 'bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-red-50 hover:text-red-700 hover:border-red-300'
-                  : 'bg-emerald-600 hover:bg-emerald-700 text-white'
-              }`}
-              title={doc.is_published ? 'Click to unpublish from Citizen Portal' : 'Make this policy visible to citizens'}
-            >
-              <Globe className={`w-4 h-4 ${publishMutation.isPending ? 'animate-spin' : ''}`} />
-              {publishMutation.isPending
-                ? 'Updating...'
-                : doc.is_published
-                ? '✓ Published to Citizen Portal (Click to Unpublish)'
-                : 'Publish to Citizen Portal'}
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => publishMutation.mutate()}
+                disabled={publishMutation.isPending}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-md transition-all shadow-sm ${
+                  doc.is_published
+                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-red-50 hover:text-red-700 hover:border-red-300'
+                    : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                }`}
+                title={doc.is_published ? 'Click to unpublish from Citizen Portal' : 'Make this policy visible to citizens'}
+              >
+                <Globe className={`w-4 h-4 ${publishMutation.isPending ? 'animate-spin' : ''}`} />
+                {publishMutation.isPending
+                  ? 'Updating...'
+                  : doc.is_published
+                  ? '✓ Published to Citizen Portal (Click to Unpublish)'
+                  : 'Publish to Citizen Portal'}
+              </button>
+
+              {doc.is_published && (
+                <Link
+                  to="/citizen"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-teal-700 bg-teal-50 border border-teal-200 hover:bg-teal-100 rounded-md transition-colors"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" /> View on Citizen Portal
+                </Link>
+              )}
+            </>
           )}
 
           {canAnalyse && (
@@ -193,6 +207,18 @@ export function DocumentDetailPage() {
       </div>
 
       {actionError && <ErrorAlert message={actionError} />}
+      {actionSuccess && (
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-md p-3 text-sm flex items-center justify-between">
+          <span>{actionSuccess}</span>
+          <button
+            type="button"
+            onClick={() => setActionSuccess(null)}
+            className="text-emerald-700 hover:text-emerald-900 text-xs font-semibold"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Metadata card */}
       <div className="card p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm">

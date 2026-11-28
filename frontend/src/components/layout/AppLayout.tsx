@@ -15,6 +15,7 @@ import {
   Menu,
   X,
   MessageSquare,
+  Globe,
 } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { AiDisclaimerBanner } from '../common/States'
@@ -60,6 +61,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Review Queue', to: '/reviews', icon: ClipboardCheck, roles: ['admin', 'reviewer'] },
   { label: 'Reports', to: '/reports', icon: FileBarChart },
   { label: 'Citizen Reports', to: '/citizen-feedback', icon: MessageSquare },
+  { label: 'Citizen Portal', to: '/citizen', icon: Globe },
   { label: 'Audit Logs', to: '/audit-logs', icon: ScrollText, roles: ['admin'] },
   { label: 'User Management', to: '/users', icon: Users, roles: ['admin'] },
   { label: 'Settings', to: '/settings', icon: Settings },

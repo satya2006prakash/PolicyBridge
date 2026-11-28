@@ -75,7 +75,7 @@ def list_public_approved_policies(
 
     # Seed with directly published documents
     for doc in published_docs:
-        if q:
+        if isinstance(q, str) and q.strip():
             q_lower = q.strip().lower()
             haystack = f"{doc.title} {doc.department or ''} {doc.domain or ''}".lower()
             if q_lower not in haystack:
@@ -96,7 +96,7 @@ def list_public_approved_policies(
         doc = f.requirement.document if f.requirement else None
         if not doc:
             continue
-        if q:
+        if isinstance(q, str) and q.strip():
             q_lower = q.strip().lower()
             haystack = f"{doc.title} {doc.department or ''} {doc.domain or ''} {f.title} {f.explanation}".lower()
             if q_lower not in haystack:

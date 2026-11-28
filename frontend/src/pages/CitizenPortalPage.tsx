@@ -271,13 +271,37 @@ export function CitizenPortalPage() {
                       </div>
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-medium self-start">
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        {policy.approved_findings.length} Expert-Approved{' '}
-                        {policy.approved_findings.length === 1 ? 'Insight' : 'Insights'}
+                        {policy.approved_findings.length > 0
+                          ? `${policy.approved_findings.length} Expert-Approved ${policy.approved_findings.length === 1 ? 'Insight' : 'Insights'}`
+                          : 'Official Policy Published'}
                       </span>
                     </div>
 
                     <div className="divide-y divide-slate-200">
-                      {policy.approved_findings.map((finding) => (
+                      {policy.approved_findings.length === 0 ? (
+                        <div className="p-6 text-sm text-slate-600 space-y-2.5 bg-white">
+                          <div className="flex items-center gap-2 text-xs font-semibold text-teal-800">
+                            <Sparkles className="w-4 h-4 text-teal-600" />
+                            Official Government Scheme
+                          </div>
+                          <p className="text-xs text-slate-600">
+                            This policy is published and active for citizen assistance. Detailed barrier assessments and simplification insights are currently in progress.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedDocId(policy.id)
+                              setSchemeName(policy.title)
+                              setActiveTab('report')
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 rounded text-xs font-medium transition-colors"
+                          >
+                            <MessageSquarePlus className="w-3.5 h-3.5" />
+                            Report a barrier or experience for this scheme
+                          </button>
+                        </div>
+                      ) : (
+                        policy.approved_findings.map((finding) => (
                         <div key={finding.id} className="p-6 space-y-4">
                           <div className="flex flex-wrap items-center gap-2">
                             <span
@@ -329,7 +353,8 @@ export function CitizenPortalPage() {
                             </div>
                           )}
                         </div>
-                      ))}
+                      ))
+                    )}
                     </div>
                   </article>
                 ))}

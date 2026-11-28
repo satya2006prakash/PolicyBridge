@@ -119,6 +119,8 @@ function AppRoutes() {
         }
       />
       <Route path="/citizen" element={<CitizenPortalPage />} />
+      <Route path="/citizen-portal" element={<CitizenPortalPage />} />
+      <Route path="/portal" element={<CitizenPortalPage />} />
 
       {/* Root redirect */}
       <Route path="/" element={<RootRedirect />} />
